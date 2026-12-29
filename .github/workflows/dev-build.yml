@@ -1,0 +1,50 @@
+name: Dev Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-dev:
+    name: Build development app and plugins (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.97.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Cache Cargo artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            target/release/
+          key: ${{ runner.os }}-dev-build-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'crates/**/Cargo.toml', 'plugins/**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-dev-build-
+      - name: Build development app with in-repository plugins
+        run: python tools/dev_plugins.py -- cargo build --locked -p bongocat-app --release
+      - name: Stage artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp target/release/bongocat-app.exe dist/
+          cp -r resources dist/resources
+          cp -r target/plugin-dev/plugins dist/plugins
+          ls -la dist dist/plugins
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bongocat-dev-windows-x64
+          path: dist/
+          if-no-files-found: error
